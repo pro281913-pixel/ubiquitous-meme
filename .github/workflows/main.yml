@@ -1,0 +1,41 @@
+name: Temporary RDP via Tailscale
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+    - name: Enable RDP
+      run: |
+        Set-ItemProperty -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 0
+        Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+
+    - name: Create RDP User
+      run: |
+        net user imagen dontaskme /add
+        net localgroup "Remote Desktop Users" imagen /add
+        net localgroup "Administrators" imagen /add
+
+    - name: Install Tailscale
+      run: |
+        Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup.exe" -OutFile "tailscale-setup.exe"
+        Start-Process -FilePath "tailscale-setup.exe" -ArgumentList "/quiet" -Wait
+
+    - name: Connect to Tailscale
+      env:
+        TS_AUTHKEY: ${{ secrets.TAILSCALE_AUTHKEY }}
+      run: |
+        "C:\Program Files\Tailscale\tailscale.exe" up --authkey=$env:TS_AUTHKEY --hostname=github-rdp
+
+    - name: Show Tailscale IP
+      run: |
+        "C:\Program Files\Tailscale\tailscale.exe" ip -4
+
+    - name: Keep Runner Alive
+      run: |
+        Write-Host "RDP is ready. Do NOT stop this workflow."
+        Start-Sleep -Seconds 21600
